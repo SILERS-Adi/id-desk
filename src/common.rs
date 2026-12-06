@@ -2537,24 +2537,36 @@ pub const ID_DESK_CUSTOM_SIGN_PUB_KEY: &str = "V5LWMMtFUL9zFjdWU5aiJXWdkc1enXD/+
 pub fn apply_id_desk_branding() {
     *config::APP_NAME.write().unwrap() = ID_DESK_APP_NAME.to_owned();
     *config::PROD_RENDEZVOUS_SERVER.write().unwrap() = ID_DESK_RENDEZVOUS_SERVER.to_owned();
-    let mut defaults = config::DEFAULT_SETTINGS.write().unwrap();
-    defaults
-        .entry(keys::OPTION_CUSTOM_RENDEZVOUS_SERVER.to_owned())
-        .or_insert_with(|| ID_DESK_RENDEZVOUS_SERVER.to_owned());
-    defaults
-        .entry(keys::OPTION_KEY.to_owned())
-        .or_insert_with(|| ID_DESK_RS_PUB_KEY.to_owned());
-    defaults
-        .entry(keys::OPTION_API_SERVER.to_owned())
-        .or_insert_with(|| ID_DESK_API_SERVER.to_owned());
-    drop(defaults);
+    // OVERWRITE, nie DEFAULT: użytkownik (ani --option / heartbeat) nie może odpiąć
+    // urządzenia od infrastruktury InfraDesk ani włączyć TLS bez weryfikacji certyfikatu.
+    let mut overwrite = config::OVERWRITE_SETTINGS.write().unwrap();
+    overwrite.insert(
+        keys::OPTION_CUSTOM_RENDEZVOUS_SERVER.to_owned(),
+        ID_DESK_RENDEZVOUS_SERVER.to_owned(),
+    );
+    overwrite.insert(keys::OPTION_KEY.to_owned(), ID_DESK_RS_PUB_KEY.to_owned());
+    overwrite.insert(keys::OPTION_API_SERVER.to_owned(), ID_DESK_API_SERVER.to_owned());
+    overwrite.insert(
+        keys::OPTION_ALLOW_INSECURE_TLS_FALLBACK.to_owned(),
+        "N".to_owned(),
+    );
+    drop(overwrite);
+    // Agent InfraDesk (SYSTEM/admin, zainstalowany klient) ustawia hasło przez
+    // `IDDesk.exe --password`; przy disable-settings CLI jest blokowane, chyba że
+    // ta opcja wbudowana = Y (upstream #15138). --password nadal wymaga admina.
+    config::BUILTIN_SETTINGS.write().unwrap().insert(
+        keys::OPTION_ALLOW_COMMAND_LINE_SETTINGS_WHEN_SETTINGS_DISABLED.to_owned(),
+        "Y".to_owned(),
+    );
     // Wyłączenia UI zaszyte na twardo (Flutter czyta je z HARD_SETTINGS przez
     // get_hard_option). Wcześniej szły przez custom.txt, ale obecność custom.txt
     // wywoływała abort klienta (do zbadania osobno) — a te opcje i tak są stałe
     // dla ID Desk, więc ich miejsce jest w kodzie, nie w pliku obok exe.
     // - disable-account: brak logowania do konta RustDesk (agent i tak nie loguje)
     // - disable-ab: brak książki adresowej (listę urządzeń trzyma InfraDesk)
+    // - disable-settings: brak ekranu ustawień (hasło, serwer, ID) — jak klient SILERS
     let mut hard = config::HARD_SETTINGS.write().unwrap();
+    hard.entry("disable-settings".to_owned()).or_insert_with(|| "Y".to_owned());
     hard.entry("disable-account".to_owned()).or_insert_with(|| "Y".to_owned());
     hard.entry("disable-ab".to_owned()).or_insert_with(|| "Y".to_owned());
 }
